@@ -1,10 +1,9 @@
 import { Test, TestingModule } from '@nestjs/testing';
-import { AppController } from './app.controller.js';
 import { ChargeSimulator } from '@simulator/core';
-
+import { AppController } from './app.controller.js';
 
 describe('AppController', () => {
-  let appController: AppController;
+  let _appController: AppController;
 
   beforeEach(async () => {
     const app: TestingModule = await Test.createTestingModule({
@@ -12,6 +11,6 @@ describe('AppController', () => {
       providers: [ChargeSimulator],
     }).compile();
 
-    appController = app.get<AppController>(AppController);
+    _appController = app.get<AppController>(AppController);
   });
 });

@@ -1,6 +1,6 @@
-import { BadRequestException, Body,Controller, Get, HttpCode, HttpStatus, Param, ParseIntPipe, Post, } from '@nestjs/common';
-import { CalculateDto } from './dto/calculate.dto.js';
+import { BadRequestException, Body, Controller, HttpCode, HttpStatus, Post } from '@nestjs/common';
 import { ChargeSimulator } from '@simulator/core';
+import { CalculateDto } from './dto/calculate.dto.js';
 
 @Controller('app')
 export class AppController {

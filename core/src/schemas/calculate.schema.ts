@@ -1,7 +1,7 @@
 import { z } from 'zod';
 
 export const calculateInputSchema = z.object({
-  // обязательные параметры (СИ) 
+  // обязательные параметры (СИ)
   mass: z.number().positive(), // кг
   q1: z.number(), // Кл, неподвижный заряд
   q2: z.number(), // Кл, движущийся заряд
@@ -11,10 +11,9 @@ export const calculateInputSchema = z.object({
   initialVy: z.number(), // м/с
   duration: z.number().positive(), // с
   // N, шагов на характерное время
-  stepsPerCharacteristicTime: z.number().int().positive(), 
+  stepsPerCharacteristicTime: z.number().int().positive(),
 
-  
-  // необязательные настройки 
+  // необязательные настройки
   /**
    * Минимально допустимое расстояние до q1, м.
    * Значения по умолчанию нет: оно зависит от начального расстояния r0
@@ -31,6 +30,5 @@ export const calculateInputSchema = z.object({
   // число значащих цифр внутренней арифметики decimal.js
   precision: z.number().int().min(15).max(100).default(30),
 });
-
 
 export type CalculateInput = z.infer<typeof calculateInputSchema>;

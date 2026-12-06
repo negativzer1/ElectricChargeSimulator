@@ -170,11 +170,7 @@ export function rk4StepNumeric(
     m: new D(params.mass),
     kqq: new D(COULOMB_CONSTANT).mul(new D(params.q1)).mul(new D(params.q2)),
   };
-  const r = rk4Step(
-    c,
-    { x: new D(state.x), y: new D(state.y), vx: new D(state.vx), vy: new D(state.vy) },
-    new D(dt),
-  );
+  const r = rk4Step(c, { x: new D(state.x), y: new D(state.y), vx: new D(state.vx), vy: new D(state.vy) }, new D(dt));
   return { x: r.x.toNumber(), y: r.y.toNumber(), vx: r.vx.toNumber(), vy: r.vy.toNumber() };
 }
 
@@ -259,10 +255,7 @@ export function simulateTrajectory(p: CalculateInput): SimulationResult {
 
   const minDistance = new D(p.minDistance ?? r0.mul(DEFAULT_MIN_DISTANCE_FRACTION).toNumber());
   if (minDistance.gte(r0)) {
-    return fail(
-      'MIN_DISTANCE_TOO_LARGE',
-      'minDistance должен быть меньше начального расстояния до заряда',
-    );
+    return fail('MIN_DISTANCE_TOO_LARGE', 'minDistance должен быть меньше начального расстояния до заряда');
   }
 
   // Характерное время tc = sqrt(m r0^3 / (k |q1 q2|)) и базовый шаг dt = tc / N.
@@ -345,10 +338,7 @@ export function simulateTrajectory(p: CalculateInput): SimulationResult {
  * Проверка сходимости (п. 9 ТЗ): расчёт с исходным N и с N * factor.
  * При уменьшении шага отклонение энергии должно падать.
  */
-export function compareStepRefinement(
-  input: CalculateInput,
-  factor = 2,
-): StepRefinementReport | SimulationFailure {
+export function compareStepRefinement(input: CalculateInput, factor = 2): StepRefinementReport | SimulationFailure {
   const base = simulateTrajectory(input);
   if (!base.ok) return base;
   const refined = simulateTrajectory({
