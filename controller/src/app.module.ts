@@ -11,6 +11,9 @@ import { InfraModule } from './infra/infra.module.js';
     ServeStaticModule.forRoot({
       rootPath: join(import.meta.dirname, '..', '..', '..', 'ui'),
       exclude: ['/api/{*path}'],
+      serveStaticOptions: {
+        index: 'index.html',
+      },
     }),
   ],
   controllers: [AppController],

@@ -2,7 +2,7 @@ import { BadRequestException, Body, Controller, HttpCode, HttpStatus, Post } fro
 import { ChargeSimulator } from '@simulator/core';
 import { CalculateDto } from './dto/calculate.dto.js';
 
-@Controller('app')
+@Controller('simulation')
 export class AppController {
   constructor(private readonly simulator: ChargeSimulator) {}
 
