@@ -44,7 +44,7 @@ header h1 {
 
 .layout {
     display: grid;
-    grid-template-columns: 320px 1fr 360px;
+    grid-template-columns: 320px 1fr 420px;
     gap: 16px;
     padding: 16px;
     max-width: 1600px;
@@ -204,4 +204,72 @@ button#btn-repeat {
     border-radius: 8px;
     padding: 4px;
     border: 1px solid var(--border);
+}
+
+.anim-controls {
+    display: flex;
+    gap: 12px;
+    margin-top: 16px;
+    align-items: center;
+    justify-content: center;
+    background: var(--panel-2);
+    padding: 10px;
+    border-radius: 8px;
+    border: 1px solid var(--border);
+}
+
+.anim-controls button {
+    background: #0a1120;
+    color: var(--text);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    width: 36px;
+    height: 36px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    transition: all 0.2s;
+    padding: 0;
+}
+
+.anim-controls button:hover:not(:disabled) {
+    border-color: var(--accent);
+    color: var(--accent);
+    box-shadow: 0 0 10px rgba(34, 211, 238, 0.2);
+}
+
+.anim-controls button:disabled {
+    opacity: 0.4;
+    cursor: not-allowed;
+}
+
+.anim-controls svg {
+    width: 18px;
+    height: 18px;
+    fill: currentColor;
+}
+
+.anim-controls select {
+    background: #0a1120;
+    color: var(--text);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 0 12px;
+    height: 36px;
+    font: inherit;
+    font-size: 0.85rem;
+    cursor: pointer;
+    outline: none;
+    transition: border-color 0.2s;
+}
+
+.anim-controls select:focus,
+.anim-controls select:hover:not(:disabled) {
+    border-color: var(--accent);
+}
+
+.anim-controls select:disabled {
+    opacity: 0.4;
+    cursor: not-allowed;
 }

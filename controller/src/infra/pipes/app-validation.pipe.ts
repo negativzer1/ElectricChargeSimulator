@@ -1,4 +1,4 @@
-import { BadRequestException } from '@nestjs/common';
+import { HttpException, HttpStatus } from '@nestjs/common';
 import { createZodValidationPipe, ZodValidationPipe } from 'nestjs-zod';
 import { ZodError } from 'zod';
 import { fromError } from 'zod-validation-error';
@@ -7,9 +7,22 @@ export const AppValidationPipe: typeof ZodValidationPipe = createZodValidationPi
   createValidationException: (error: unknown) => {
     if (error instanceof ZodError) {
       const validationError = fromError(error);
-      return new BadRequestException(validationError.message);
+
+      return new HttpException(
+        {
+          success: false,
+          error: `Ошибка входных данных: ${validationError.message}`,
+        },
+        HttpStatus.BAD_REQUEST,
+      );
     }
 
-    return new BadRequestException('Validation failed');
+    return new HttpException(
+      {
+        success: false,
+        error: 'Ошибка валидации данных',
+      },
+      HttpStatus.BAD_REQUEST,
+    );
   },
 });
