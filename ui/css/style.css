@@ -44,7 +44,7 @@ header h1 {
 
 .layout {
     display: grid;
-    grid-template-columns: 320px 1fr 360px;
+    grid-template-columns: 320px 1fr 420px;
     gap: 16px;
     padding: 16px;
     max-width: 1600px;

@@ -15,60 +15,51 @@
     </header>
 
     <main class="layout">
-        <!-- ЛЕВАЯ КОЛОНКА: форма -->
         <section class="panel" id="form-panel">
             <h2>Параметры системы</h2>
             <form id="simulation-form" novalidate>
-                <label>Масса, кг
-                    <input type="number" name="mass" step="any" required value="0.001" />
+                <label>Масса, г
+                    <input type="number" name="mass" step="any" required value="1" />
                 </label>
-                <label>Заряд 1 (неподвижный), Кл
-                    <input type="number" name="q1" step="any" required value="0.05" />
+                <label>Заряд 1 (неподвижный), мкКл
+                    <input type="number" name="q1" step="any" required value="0.1" />
                 </label>
-                <label>Заряд 2 (движущийся), Кл
-                    <input type="number" name="q2" step="any" required value="0.01" />
+                <label>Заряд 2 (движущийся), мкКл
+                    <input type="number" name="q2" step="any" required value="0.1" />
                 </label>
                 <label>Начальная координата X, м
-                    <input type="number" name="initialX" step="any" required value="1.0" />
+                    <input type="number" name="initialX" step="any" required value="-0.2" />
                 </label>
                 <label>Начальная координата Y, м
-                    <input type="number" name="initialY" step="any" required value="0.0" />
+                    <input type="number" name="initialY" step="any" required value="0.02" />
                 </label>
                 <label>Начальная скорость X, м/с
-                    <input type="number" name="initialVx" step="any" required value="0.05" />
+                    <input type="number" name="initialVx" step="any" required value="1.0" />
                 </label>
                 <label>Начальная скорость Y, м/с
-                    <input type="number" name="initialVy" step="any" required value="0.0866" />
+                    <input type="number" name="initialVy" step="any" required value="0.0" />
                 </label>
                 <label>Время моделирования, с
-                    <input type="number" name="duration" step="any" required value="10.0" />
+                    <input type="number" name="duration" step="any" required value="1.0" />
                 </label>
                 <label>Шагов на характерное время
                     <input type="number" name="stepsPerCharacteristicTime" step="1" min="1" required value="1000" />
                 </label>
 
-                <label class="checkbox">
-                    <input type="checkbox" id="use-test-data" />
-                    Использовать тестовый JSON
-                </label>
-
                 <div class="buttons">
                     <button type="submit" id="btn-calculate">Рассчитать</button>
                     <button type="button" id="btn-reset">Сбросить</button>
-                    <button type="button" id="btn-repeat">Повторить расчёт</button>
                 </div>
             </form>
 
             <div id="error-message" role="alert" hidden></div>
         </section>
 
-        <!-- ЦЕНТР: визуализация -->
         <section class="panel" id="viz-panel">
             <h2>Траектория</h2>
             <canvas id="trajectory-canvas" width="800" height="600"></canvas>
         </section>
 
-        <!-- ПРАВАЯ КОЛОНКА: результаты и график -->
         <section class="panel" id="results-panel">
             <h2>Результаты</h2>
             <dl id="results-list">
