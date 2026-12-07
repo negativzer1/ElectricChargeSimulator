@@ -1,0 +1,5 @@
+packages:
+  - controller
+  - controller/*
+  - core/*
+  - core
