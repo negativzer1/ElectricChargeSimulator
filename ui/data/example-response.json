@@ -1,5 +1,5 @@
 {
-    "success": true,
+    "ok": true,
     "timeStep": 0.01,
     "initialEnergy": -0.5,
     "maxRelativeEnergyError": 0.00002,
