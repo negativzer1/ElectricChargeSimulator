@@ -22,6 +22,8 @@ export interface TrajectoryPoint {
   vx: number;
   vy: number;
   energy: number;
+  kineticEnergy: number;
+  potentialEnergy: number;
 }
 
 export type SimulationStatus =
@@ -30,16 +32,16 @@ export type SimulationStatus =
   | 'max_steps_reached'; // исчерпан лимит шагов
 
 export interface SimulationSuccess {
-  ok: true;
+  success: true;
   points: TrajectoryPoint[];
   initialEnergy: number;
-  /** Максимальное относительное отклонение энергии, %. */
-  maxEnergyDeviationPercent: number;
-  /** Базовый шаг dt = tc / N, с. */
+  // Максимальная относительная погрешность энергии (доля, не %: 1e-5 = 0.001 %).
+  maxRelativeEnergyError: number;
+  // Базовый шаг dt = tc / N, с.
   timeStep: number;
-  /** tc, с. null, если q1*q2 = 0 (характерного времени нет). */
+  // tc, с. null, если q1*q2 = 0 (характерного времени нет).
   characteristicTime: number | null;
-  /** T = 2*pi*tc, с. null, если q1*q2 = 0. */
+  // T = 2*pi*tc, с. null, если q1*q2 = 0.
   characteristicPeriod: number | null;
   steps: number;
   reachedTime: number;
@@ -53,9 +55,12 @@ export type SimulationErrorCode =
   | 'MIN_DISTANCE_TOO_LARGE'
   | 'NUMERIC_FAILURE';
 
+// Формат ошибки соответствует api.md: { success: false, error: "<текст для UI>" }.
 export interface SimulationFailure {
-  ok: false;
-  error: { code: SimulationErrorCode; message: string; issues?: string[] | undefined };
+  success: false;
+  error: string;
+  code: SimulationErrorCode;
+  issues?: string[] | undefined;
 }
 
 export type SimulationResult = SimulationSuccess | SimulationFailure;
@@ -63,19 +68,20 @@ export type SimulationResult = SimulationSuccess | SimulationFailure;
 export interface StepRefinementReport {
   baseSteps: number;
   refinedSteps: number;
-  baseMaxEnergyDeviationPercent: number;
-  refinedMaxEnergyDeviationPercent: number;
-  /** Расстояние между конечными точками (м) при обычном и уменьшенном шаге. */
+  baseMaxRelativeEnergyError: number;
+  refinedMaxRelativeEnergyError: number;
+  // Расстояние между конечными точками (м) при обычном и уменьшенном шаге.
   finalPositionDifference: number;
 }
 
 /* ============================ КОНСТАНТЫ ============================ */
 
-/** Постоянная Кулона k = 1/(4*pi*eps0), Н·м²/Кл² (CODATA 2018). Не вводится пользователем. */
+// Постоянная Кулона k = 1/(4*pi*eps0), Н·м²/Кл² (CODATA 2018).
 export const COULOMB_CONSTANT = '8.9875517923e9';
 
 const HELPER_PRECISION = 30;
 const DEFAULT_MIN_DISTANCE_FRACTION = 1e-3;
+const MAX_OUTPUT_POINTS = 2000;
 
 /* ============================ ФИЗИКА ============================== */
 
@@ -89,11 +95,10 @@ interface S {
 interface Ctx {
   D: Decimal.Constructor;
   m: Decimal;
-  /** k*q1*q2 */
   kqq: Decimal;
 }
 
-/** Правая часть системы: (x', y', vx', vy') = (vx, vy, ax, ay). */
+// Правая часть системы: (x', y', vx', vy') = (vx, vy, ax, ay).
 function derivatives(c: Ctx, s: S): S {
   const r2 = s.x.mul(s.x).plus(s.y.mul(s.y));
   const r3 = r2.mul(r2.sqrt());
@@ -101,7 +106,7 @@ function derivatives(c: Ctx, s: S): S {
   return { x: s.vx, y: s.vy, vx: f.mul(s.x), vy: f.mul(s.y) };
 }
 
-/** Ускорение (ax, ay) в точке (x, y), наружу — number. Удобно для проверок и UI. */
+// Ускорение (ax, ay) в точке (x, y) для проверок и UI.
 export function coulombAcceleration(
   mass: number,
   q1: number,
@@ -130,7 +135,6 @@ function energy(c: Ctx, s: S): Decimal {
 
 /* ============================== RK4 =============================== */
 
-/** s + a * k */
 function axpy(s: S, k: S, a: Decimal): S {
   return {
     x: s.x.plus(k.x.mul(a)),
@@ -140,7 +144,6 @@ function axpy(s: S, k: S, a: Decimal): S {
   };
 }
 
-/** Один шаг RK4 с шагом h. */
 function rk4Step(c: Ctx, s: S, h: Decimal): S {
   const half = h.div(2);
   const k1 = derivatives(c, s);
@@ -157,7 +160,7 @@ function rk4Step(c: Ctx, s: S, h: Decimal): S {
   };
 }
 
-/** Публичный одношаговый RK4 в number — для модульных тестов (п. 7 ТЗ). */
+// Публичный одношаговый RK4 в number — для модульных тестов (п. 7 ТЗ).
 export function rk4StepNumeric(
   params: { mass: number; q1: number; q2: number },
   state: { x: number; y: number; vx: number; vy: number },
@@ -177,13 +180,11 @@ export function rk4StepNumeric(
 /* ========================== МОДЕЛИРОВАНИЕ ========================== */
 
 function fail(code: SimulationErrorCode, message: string, issues?: string[]): SimulationFailure {
-  return { ok: false, error: { code, message, issues } };
+  const details = issues && issues.length > 0 ? `: ${issues.join('; ')}` : '';
+  return { success: false, error: `${message}${details}`, code, issues };
 }
 
-/**
- * Лёгкая защитная проверка без zod: на случай, если Core вызвали напрямую, мимо схемы.
- * Основная валидация формата входа остаётся в схеме на границе (controller).
- */
+// Лёгкая защитная проверка без zod: на случай, если Core вызвали напрямую, мимо схемы.
 function validateInput(p: CalculateInput): string[] {
   const issues: string[] = [];
   const numeric = ['mass', 'q1', 'q2', 'initialX', 'initialY', 'initialVx', 'initialVy', 'duration'] as const;
@@ -209,13 +210,21 @@ function validateInput(p: CalculateInput): string[] {
 }
 
 function toPoint(c: Ctx, t: Decimal, s: S): TrajectoryPoint {
+  const v2 = s.vx.mul(s.vx).plus(s.vy.mul(s.vy));
+  const r = s.x.mul(s.x).plus(s.y.mul(s.y)).sqrt();
+
+  const K = c.m.mul(v2).div(2); // Кинетическая энергия
+  const U = c.kqq.div(r); // Потенциальная энергия
+
   return {
     time: t.toNumber(),
     x: s.x.toNumber(),
     y: s.y.toNumber(),
     vx: s.vx.toNumber(),
     vy: s.vy.toNumber(),
-    energy: energy(c, s).toNumber(),
+    energy: K.plus(U).toNumber(),
+    kineticEnergy: K.toNumber(),
+    potentialEnergy: U.toNumber(),
   };
 }
 
@@ -223,12 +232,11 @@ function isFiniteState(s: S): boolean {
   return s.x.isFinite() && s.y.isFinite() && s.vx.isFinite() && s.vy.isFinite();
 }
 
-/**
- * Полный расчёт траектории (чистая функция). Не бросает исключений на плохих входных
- * данных: возвращает { ok: false, error }.
- */
+// Полный расчёт траектории. Не бросает исключений на плохих данных: возвращает { success: false, error }.
 export function simulateTrajectory(p: CalculateInput): SimulationResult {
   const issues = validateInput(p);
+
+  // FAIL FAST: если данные невалидны, выходим сразу, не начиная расчёт
   if (issues.length > 0) {
     return fail('INVALID_PARAMETERS', 'Некорректные параметры расчёта', issues);
   }
@@ -249,6 +257,8 @@ export function simulateTrajectory(p: CalculateInput): SimulationResult {
   };
 
   const r0 = s.x.mul(s.x).plus(s.y.mul(s.y)).sqrt();
+
+  // FAIL FAST: проверки физики до старта цикла
   if (r0.isZero()) {
     return fail('SINGULARITY', 'Начальное положение совпадает с неподвижным зарядом (r = 0): модель сингулярна');
   }
@@ -261,7 +271,6 @@ export function simulateTrajectory(p: CalculateInput): SimulationResult {
   // Характерное время tc = sqrt(m r0^3 / (k |q1 q2|)) и базовый шаг dt = tc / N.
   const interacting = !kqq.isZero();
   const tc = interacting ? m.mul(r0.pow(3)).div(kqq.abs()).sqrt() : null;
-  // Без взаимодействия движение равномерное, RK4 точен при любом шаге: берём Duration / N.
   const dt = tc ? tc.div(N) : duration.div(N);
 
   const E0 = energy(c, s);
@@ -273,6 +282,10 @@ export function simulateTrajectory(p: CalculateInput): SimulationResult {
   let maxDev = new D(0);
   let steps = 0;
   let status: SimulationStatus = 'completed';
+
+  // Умное прореживание: оцениваем реальное количество шагов, чтобы отдать не более 2000 точек
+  const estimatedSteps = Math.min(p.maxSteps, Math.floor(duration.div(dt).toNumber()));
+  const sampleRate = Math.max(1, Math.floor(estimatedSteps / MAX_OUTPUT_POINTS));
 
   while (t.lt(duration)) {
     const r = s.x.mul(s.x).plus(s.y.mul(s.y)).sqrt();
@@ -306,9 +319,17 @@ export function simulateTrajectory(p: CalculateInput): SimulationResult {
     }
 
     const E = energy(c, s);
-    const dev = E.minus(E0).abs().div(E0denom).mul(100);
+    const dev = E.minus(E0).abs().div(E0denom);
     if (dev.gt(maxDev)) maxDev = dev;
 
+    if (steps % sampleRate === 0 || t.eq(duration)) {
+      points.push(toPoint(c, t, s));
+    }
+  }
+
+  // Гарантируем, что самая последняя точка траектории (если уткнулись в лимит) попадет на график
+  const lastPoint = points[points.length - 1];
+  if (lastPoint && lastPoint.time !== t.toNumber()) {
     points.push(toPoint(c, t, s));
   }
 
@@ -320,10 +341,10 @@ export function simulateTrajectory(p: CalculateInput): SimulationResult {
         : `Расчёт остановлен: достигнут лимит шагов (${p.maxSteps})`;
 
   return {
-    ok: true,
+    success: true,
     points,
     initialEnergy: E0.toNumber(),
-    maxEnergyDeviationPercent: maxDev.toNumber(),
+    maxRelativeEnergyError: maxDev.toNumber(),
     timeStep: dt.toNumber(),
     characteristicTime: tc ? tc.toNumber() : null,
     characteristicPeriod: tc ? tc.mul(2).mul(D.acos(-1)).toNumber() : null,
@@ -334,18 +355,15 @@ export function simulateTrajectory(p: CalculateInput): SimulationResult {
   };
 }
 
-/**
- * Проверка сходимости (п. 9 ТЗ): расчёт с исходным N и с N * factor.
- * При уменьшении шага отклонение энергии должно падать.
- */
+// Проверка сходимости (п. 9 ТЗ): расчёт с исходным N и с N * factor.
 export function compareStepRefinement(input: CalculateInput, factor = 2): StepRefinementReport | SimulationFailure {
   const base = simulateTrajectory(input);
-  if (!base.ok) return base;
+  if (!base.success) return base;
   const refined = simulateTrajectory({
     ...input,
     stepsPerCharacteristicTime: Math.round(input.stepsPerCharacteristicTime * factor),
   });
-  if (!refined.ok) return refined;
+  if (!refined.success) return refined;
 
   const a = base.points[base.points.length - 1];
   const b = refined.points[refined.points.length - 1];
@@ -353,15 +371,15 @@ export function compareStepRefinement(input: CalculateInput, factor = 2): StepRe
   return {
     baseSteps: base.steps,
     refinedSteps: refined.steps,
-    baseMaxEnergyDeviationPercent: base.maxEnergyDeviationPercent,
-    refinedMaxEnergyDeviationPercent: refined.maxEnergyDeviationPercent,
+    baseMaxRelativeEnergyError: base.maxRelativeEnergyError,
+    refinedMaxRelativeEnergyError: refined.maxRelativeEnergyError,
     finalPositionDifference: Math.hypot(a.x - b.x, a.y - b.y),
   };
 }
 
 /* ============================ СЕРВИС ============================== */
-// Тонкая обёртка над чистыми функциями для DI (NestJ провайдер).
 
+// Тонкая обёртка над чистыми функциями для DI (NestJ провайдер).
 export class ChargeSimulator {
   // симуляция
   calculate(input: CalculateInput): SimulationResult {
