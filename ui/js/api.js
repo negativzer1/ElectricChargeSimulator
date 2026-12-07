@@ -41,8 +41,9 @@ async function loadExampleResponse() {
 }
 
 function validateResponse(data) {
-    if (!data || data.success !== true) {
-        throw new Error((data && data.error) || 'Некорректный ответ сервера.');
+    if (!data || data.ok !== true) {
+        const message = data?.error?.message || 'Некорректный ответ сервера.';
+        throw new Error(message);
     }
     if (!Array.isArray(data.points) || data.points.length === 0) {
         throw new Error('Ответ сервера не содержит точек траектории.');

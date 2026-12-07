@@ -54,7 +54,7 @@
         document.getElementById('res-duration').textContent = payload.duration;
         document.getElementById('res-timestep').textContent = data.timeStep;
         document.getElementById('res-initenergy').textContent = data.initialEnergy;
-        document.getElementById('res-maxerror').textContent = data.maxRelativeEnergyError;
+        document.getElementById('res-maxerror').textContent = data.maxEnergyDeviationPercent;
     }
 
     async function runCalculation() {
