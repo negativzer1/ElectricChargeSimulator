@@ -6,7 +6,7 @@ async function bootstrap() {
   const app = await NestFactory.create(AppModule);
 
   app.setGlobalPrefix('api', {
-    exclude: ['health', 'metrics'], // or { path: 'health', method: RequestMethod.GET }
+    exclude: ['health', 'metrics'],
   });
 
   const port = process.env.PORT ?? 3000;

@@ -9,7 +9,7 @@ import { InfraModule } from './infra/infra.module.js';
   imports: [
     InfraModule,
     ServeStaticModule.forRoot({
-      rootPath: join(import.meta.dirname, '..', '..', '..', 'ui'),
+      rootPath: join(import.meta.dirname, '..', '..', 'ui'),
       exclude: ['/api/{*path}'],
       serveStaticOptions: {
         index: 'index.html',
