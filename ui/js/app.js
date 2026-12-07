@@ -3,13 +3,29 @@
   const form = document.getElementById('simulation-form');
   const btnCalc = document.getElementById('btn-calculate');
   const btnReset = document.getElementById('btn-reset');
-  const useTestData = document.getElementById('use-test-data'); // Вернет null, так как в HTML её нет
+  const useTestData = document.getElementById('use-test-data');
   const errorBox = document.getElementById('error-message');
   const canvas = document.getElementById('trajectory-canvas');
   const energyDiv = 'energy-chart';
 
-  // Храним "слепок" последних успешно рассчитанных данных
+  // Элементы управления анимацией
+  const btnPlayPause = document.getElementById('btn-play-pause');
+  const btnRestartAnim = document.getElementById('btn-restart-anim');
+  const animSpeedSelect = document.getElementById('anim-speed');
+  const iconPause = document.getElementById('icon-pause');
+  const iconPlay = document.getElementById('icon-play');
+
   let lastCalculatedState = null;
+
+  // --- СОСТОЯНИЕ АНИМАЦИИ ---
+  let animationId = null;
+  let isPaused = false;
+  let animationSpeed = 1;
+  let baseDurationMs = 0;
+  let startTime = 0;
+  let elapsedOffset = 0;
+  let currentData = null;
+  let currentPayload = null;
 
   function showError(msg) {
     errorBox.textContent = msg;
@@ -20,28 +36,21 @@
     errorBox.hidden = true;
   }
 
-  // Строгая проверка числа: разрешает минус, точку и экспоненту (e/E), но блокирует мусор
   function parseStrictNumber(value, fieldName, allowNegative = true) {
     const str = String(value).trim();
-
     const numberRegex = allowNegative
       ? /^[+-]?(\d+(\.\d*)?|\.\d+)([eE][+-]?\d+)?$/
       : /^\+?(\d+(\.\d*)?|\.\d+)([eE][+-]?\d+)?$/;
-
     if (!numberRegex.test(str)) {
-      throw new Error(
-        `Поле "${fieldName}" содержит недопустимые символы или имеет неверный формат. Используйте точку (.) и букву E для экспоненты.`,
-      );
+      throw new Error(`Поле "${fieldName}" содержит недопустимые символы.`);
     }
-
     const num = Number(str);
     if (!Number.isFinite(num)) {
-      throw new Error(`Поле "${fieldName}" должно быть конечным числом (без Infinity).`);
+      throw new Error(`Поле "${fieldName}" должно быть конечным числом.`);
     }
     return num;
   }
 
-  // Получаем строковое представление текущих данных формы для сравнения
   function getFormStateString() {
     const fd = new FormData(form);
     const fields = [
@@ -58,7 +67,6 @@
     return fields.map((f) => String(fd.get(f)).trim()).join('|');
   }
 
-  // Проверяем, изменились ли данные, и меняем текст кнопки
   function updateButtonState() {
     const currentState = getFormStateString();
     if (currentState === lastCalculatedState) {
@@ -70,8 +78,6 @@
 
   function readForm() {
     const fd = new FormData(form);
-
-    // Читаем значения в тех единицах, которые видит пользователь
     const massGrams = parseStrictNumber(fd.get('mass'), 'Масса', false);
     const q1Micro = parseStrictNumber(fd.get('q1'), 'Заряд 1');
     const q2Micro = parseStrictNumber(fd.get('q2'), 'Заряд 2');
@@ -82,28 +88,21 @@
     const duration = parseStrictNumber(fd.get('duration'), 'Время моделирования', false);
     const steps = parseStrictNumber(fd.get('stepsPerCharacteristicTime'), 'Шагов', false);
 
-    if (!Number.isInteger(steps) || steps <= 0) {
-      throw new Error('"Шагов на характерное время" — целое положительное число.');
-    }
-    if (massGrams <= 0) {
-      throw new Error('Масса должна быть строго больше нуля.');
-    }
-    if (duration <= 0) {
-      throw new Error('Время моделирования должно быть больше нуля.');
-    }
+    if (!Number.isInteger(steps) || steps <= 0) throw new Error('"Шагов" — целое положительное число.');
+    if (massGrams <= 0) throw new Error('Масса должна быть больше нуля.');
+    if (duration <= 0) throw new Error('Время моделирования должно быть больше нуля.');
 
-    // ПЕРЕВОД В СИ ДЛЯ СЕРВЕРА
     return {
-      mass: massGrams * 1e-3, // граммы -> кг
-      q1: q1Micro * 1e-6, // мкКл -> Кл
-      q2: q2Micro * 1e-6, // мкКл -> Кл
+      mass: massGrams * 1e-3,
+      q1: q1Micro * 1e-6,
+      q2: q2Micro * 1e-6,
       initialX,
       initialY,
       initialVx,
       initialVy,
       duration,
       stepsPerCharacteristicTime: steps,
-      maxSteps: 10000, // Ограничиваем для UI, чтобы сервер отвечал моментально
+      maxSteps: 10000,
     };
   }
 
@@ -115,36 +114,157 @@
     document.getElementById('res-maxerror').textContent = data.maxRelativeEnergyError.toExponential(2);
   }
 
+  // --- АНИМАЦИЯ ---
+  function updatePlayPauseIcon() {
+    if (isPaused) {
+      iconPause.style.display = 'none';
+      iconPlay.style.display = 'block';
+    } else {
+      iconPause.style.display = 'block';
+      iconPlay.style.display = 'none';
+    }
+  }
+
+  function frame(currentTime) {
+    if (isPaused) return;
+
+    const totalPoints = currentData.points.length;
+    const currentDurationMs = baseDurationMs / animationSpeed;
+
+    // Время, прошедшее с учетом пауз
+    const elapsed = elapsedOffset + (currentTime - startTime);
+    let progress = elapsed / currentDurationMs;
+    if (progress >= 1) progress = 1;
+
+    const currentIndex = Math.min(Math.floor(progress * totalPoints), totalPoints - 1);
+
+    drawTrajectory(canvas, currentData.points, { q1: currentPayload.q1, q2: currentPayload.q2 }, currentIndex);
+    drawEnergyChart(energyDiv, currentData.points, currentData.initialEnergy, currentIndex);
+
+    if (progress < 1) {
+      animationId = requestAnimationFrame(frame);
+    } else {
+      animationId = null;
+      isPaused = true; // По завершении останавливаемся
+      updatePlayPauseIcon();
+    }
+  }
+
+  function startAnimation(resume = false) {
+    if (animationId) cancelAnimationFrame(animationId);
+
+    if (!resume) {
+      elapsedOffset = 0;
+      isPaused = false;
+      updatePlayPauseIcon();
+    }
+
+    startTime = performance.now();
+    animationId = requestAnimationFrame(frame);
+  }
+
+  function stopAnimation() {
+    if (animationId) {
+      cancelAnimationFrame(animationId);
+      animationId = null;
+    }
+  }
+
+  // Слушатели для кнопок анимации
+  btnPlayPause.addEventListener('click', () => {
+    if (!currentData) return;
+
+    if (isPaused) {
+      // Продолжаем с того же места
+      isPaused = false;
+      startAnimation(true);
+    } else {
+      // Ставим на паузу
+      isPaused = true;
+      elapsedOffset += performance.now() - startTime;
+      stopAnimation();
+    }
+    updatePlayPauseIcon();
+  });
+
+  btnRestartAnim.addEventListener('click', () => {
+    if (!currentData) return;
+    startAnimation(false);
+  });
+
+  animSpeedSelect.addEventListener('change', (e) => {
+    const newSpeed = Number(e.target.value);
+
+    if (currentData && !isPaused) {
+      // Пересчитываем прошедшее время, чтобы анимация не прыгала при смене скорости
+      const currentDurationMs = baseDurationMs / animationSpeed;
+      const elapsed = elapsedOffset + (performance.now() - startTime);
+      const currentProgress = elapsed / currentDurationMs;
+
+      animationSpeed = newSpeed;
+      const newDurationMs = baseDurationMs / animationSpeed;
+
+      // Обновляем смещение и время старта
+      elapsedOffset = currentProgress * newDurationMs;
+      startTime = performance.now();
+    } else {
+      animationSpeed = newSpeed;
+    }
+  });
+
   async function runCalculation() {
     clearError();
     btnCalc.disabled = true;
     btnCalc.textContent = 'Расчёт…';
 
+    // Останавливаем предыдущую анимацию
+    stopAnimation();
+    isPaused = false;
+    updatePlayPauseIcon();
+    btnPlayPause.disabled = true;
+    btnRestartAnim.disabled = true;
+    animSpeedSelect.disabled = true;
+
     try {
       const payload = readForm();
-
-      // Если галочка тестового JSON когда-нибудь вернется, этот код сработает
       const data = useTestData?.checked ? await loadExampleResponse() : await calculateSimulation(payload);
-
-      drawTrajectory(canvas, data.points, { q1: payload.q1, q2: payload.q2 });
-
-      // Передаем начальную энергию третьим аргументом для красивого заголовка
-      drawEnergyChart(energyDiv, data.points, data.initialEnergy);
 
       fillResults(data, payload);
 
-      // РАСЧЕТ УСПЕШЕН! Запоминаем "слепок" данных
+      currentData = data;
+      currentPayload = payload;
+      baseDurationMs = payload.duration * 1000;
+      animationSpeed = Number(animSpeedSelect.value);
+
+      // Включаем кнопки
+      btnPlayPause.disabled = false;
+      btnRestartAnim.disabled = false;
+      animSpeedSelect.disabled = false;
+
+      // Автоматически запускаем анимацию
+      startAnimation(false);
+
       lastCalculatedState = getFormStateString();
+      btnCalc.disabled = false;
+      updateButtonState();
     } catch (e) {
       showError(e.message || 'Неизвестная ошибка');
-    } finally {
       btnCalc.disabled = false;
-      // Восстанавливаем текст в зависимости от того, совпадают ли данные с последним расчетом
       updateButtonState();
     }
   }
 
   function resetAll() {
+    stopAnimation();
+    isPaused = false;
+    updatePlayPauseIcon();
+    currentData = null;
+    currentPayload = null;
+
+    btnPlayPause.disabled = true;
+    btnRestartAnim.disabled = true;
+    animSpeedSelect.disabled = true;
+
     form.reset();
     clearError();
     const ctx = canvas.getContext('2d');
@@ -155,15 +275,12 @@
       document.getElementById(id).textContent = '—';
     });
 
-    // Сбрасываем "слепок", чтобы кнопка снова стала "Рассчитать"
     lastCalculatedState = null;
     updateButtonState();
+    btnCalc.disabled = false;
   }
 
-  // Слушаем каждое нажатие клавиши в полях формы
   form.addEventListener('input', updateButtonState);
-
-  // Оператор void нужен, чтобы Biome не ругался на "висящий" Promise
   form.addEventListener('submit', (e) => {
     e.preventDefault();
     void runCalculation();
